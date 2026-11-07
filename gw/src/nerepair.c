@@ -980,11 +980,11 @@ static int traced(pid_t pid)
     if (!p) return 0;
     return atoi(p + 10) != 0;
 }
-static void attach_pid(pid_t pid)
+static int attach_pid(pid_t pid)
 {
     int st; pid_t w; time_t deadline;
-    if (pid == self_pid || pid <= 0) return;
-    if (ptrace(PTRACE_ATTACH, pid, 0, 0) < 0) return;
+    if (pid == self_pid || pid <= 0) return 0;
+    if (ptrace(PTRACE_ATTACH, pid, 0, 0) < 0) return 0;   /* kernel threads, gone pids */
     /* v1.4: EINTR-retry (SIGALRM has no SA_RESTART since v1.3) and detach on
      * any other wait failure -- a tracee abandoned in group-stop is frozen
      * for good (PTRACE_DETACH on a dead/non-stopped pid just fails softly).
@@ -1001,15 +1001,16 @@ static void attach_pid(pid_t pid)
         if (w < 0 && errno == EINTR) continue;
         if (w < 0 || time(NULL) > deadline) {
             ptrace(PTRACE_DETACH, pid, 0, 0);
-            return;
+            return 0;
         }
         usleep(20000);
     }
-    if (!WIFSTOPPED(st)) { ptrace(PTRACE_DETACH, pid, 0, 0); return; }
+    if (!WIFSTOPPED(st)) { ptrace(PTRACE_DETACH, pid, 0, 0); return 0; }
     ptrace(PTRACE_SETOPTIONS, pid, 0, PTRACE_O_TRACEFORK | PTRACE_O_TRACEVFORK | PTRACE_O_TRACECLONE | PTRACE_O_TRACEEXEC);
     ptrace(PTRACE_CONT, pid, 0, 0);
     g_attached++;
     logev("ATTACH", pid, "total=%lu", g_attached);
+    return 1;
 }
 /* ---- v2.4: bounded, resumable /proc walk ------------------------------
  * v2.3 walked all of /proc in one go with no time bound.  attach_pid() waits
@@ -1098,8 +1099,8 @@ static void scan_proc(void)
     /* startup ramp: the first ticks are allowed to attach more per pass so full
      * coverage is reached in ~1-2 min instead of ~15 (attach cost is ~1 ms per
      * pid in the normal case; the budget still bounds the pathological one). */
-    int cap = (g_attached < 40) ? 16 : SCAN_MAX_ATTACH;
-    long budget = (g_attached < 40) ? 250L : SCAN_BUDGET_MS;
+    int cap = (g_attached < 40) ? 32 : SCAN_MAX_ATTACH;
+    long budget = (g_attached < 40) ? 400L : SCAN_BUDGET_MS;
     DIR *d = opendir("/proc");
     struct dirent *de;
     if (!d) return;
@@ -1127,7 +1128,11 @@ static void scan_proc(void)
          * (attach_pid has a 3s deadline and can give up).  traced() still gates it. */
         if (p == self_pid) continue;
         if (skip_pid(p)) { g_scan_skip++; continue; }
-        if (!traced(p)) { attach_pid(p); attempts++; g_scan_try++; }
+        /* v2.4a: only a SUCCESSFUL attach consumes the per-tick cap.  Counting
+         * failures let the ~15 kernel threads at the bottom of the pid range
+         * eat the whole budget: field 2026-11-08 00:43, SCAN showed
+         * seen=263 try=16 attached=1 -- every tick stopped after pid 16. */
+        if (!traced(p)) { if (attach_pid(p)) attempts++; g_scan_try++; }
         else g_scan_istraced++;
     }
     if (i >= n) g_scan_cursor = 0;     /* full lap completed */

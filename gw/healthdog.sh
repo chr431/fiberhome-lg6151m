@@ -1,5 +1,17 @@
 #!/bin/sh
-# healthdog.sh v1.6 -- userspace half of healthdog + second-level supervisor.
+# healthdog.sh v1.7 -- userspace half of healthdog + second-level supervisor.
+#
+# v1.7 (2026-11-08 U-AL): THE HEARTBEAT IS NO LONGER WRITTEN HERE.
+#   A busybox ash loop used to be the thing that kept the kernel watchdog fed,
+#   which made one SIGSEGV (or one ptrace stop) in a shell equal to a full
+#   emergency restart 90 s later -- field 2026-11-08 00:10:45, "healthdog:
+#   heartbeat stale >90s (hbs=1201) EMERGENCY RESTART".  The beat now belongs
+#   to /data/gw/hbfeed: a static binary built to carry ONE frame q-store in
+#   musl's pre-main init and none after (census-verified), so the 32B-record
+#   writer has no candidate in it.  This script keeps its real duties --
+#   load/arm the module, honour the disarm marker, collect pstore, supervise
+#   the supervisors -- and now also restarts hbfeed if it ever stops beating.
+#   If hbfeed is absent the legacy in-shell beat is kept (deploy safety).
 # v1.6 (2026-10-25 守护面加固): ① beacon 监视不再依赖 ARMED —— 未武装窗口
 #   (arm 被防环拒绝/稳定窗前)里 watchdog 死亡原先无人复活, 现在与武装路径
 #   同款判据(仅修"锁 pid 确证死亡", 不碰活而慢的实例), 300s 限频;
@@ -59,7 +71,7 @@ if [ "$_rc" != 0 ]; then
 fi
 # v1.3: loopback is required by the heartbeat predicate (and was DOWN)
 ip link set lo up 2>/dev/null
-hd "start v1.6 pid=$$ boot_id=$(bid) up=$(up)s lo=$(ip link show lo 2>/dev/null | head -1)"
+hd "start v1.7 pid=$$ boot_id=$(bid) up=$(up)s lo=$(ip link show lo 2>/dev/null | head -1)"
 
 # ---- pstore: rescue the previous boot's console log (P1-5) ---------------
 collect_pstore() {
@@ -103,6 +115,34 @@ healthy_ok() { # 0 when boot.healthy is for THIS boot and stable=1
 
 collect_pstore
 
+# ---- v1.7: hbfeed ownership of the kernel heartbeat ----------------------
+HBFEED=/data/gw/hbfeed
+hbfeed_pid() { cat /tmp/hbfeed.pid 2>/dev/null; }
+hbfeed_alive() {
+    _p=$(hbfeed_pid)
+    case "$_p" in ''|*[!0-9]*) return 1 ;; esac
+    kill -0 "$_p" 2>/dev/null || return 1
+    grep -qa 'hbfeed' "/proc/$_p/cmdline" 2>/dev/null || return 1
+    return 0
+}
+hbfeed_fresh() {
+    _u=$(up); _h=$(cat /tmp/hbfeed.hb 2>/dev/null)
+    case "$_h" in ''|*[!0-9]*) return 1 ;; esac
+    [ $((_u - _h)) -le 60 ]
+}
+hbfeed_start() {
+    [ -x "$HBFEED" ] || return 1
+    nohup "$HBFEED" >/dev/null 2>&1 </dev/null &
+    return 0
+}
+HB_OWN=0
+if [ -x "$HBFEED" ]; then
+    hbfeed_alive || hbfeed_start
+    sleep 1
+    hbfeed_alive && HB_OWN=1
+fi
+hd "heartbeat owner: $([ "$HB_OWN" = 1 ] && echo hbfeed || echo shell-legacy)"
+
 ARMED=0
 # v1.3a: the kernel keeps its armed flag across a healthdog restart. If this
 # process is restarted while the module is armed, it MUST resume heartbeats
@@ -129,6 +169,20 @@ while :; do
     # reboot a perfectly healthy box every 90s.  External reachability is
     # logged, never used to withhold.
     if [ "$ARMED" = 1 ]; then
+        # v1.7: hbfeed owns the beat and the watchdog grace logic.  This loop
+        # only keeps hbfeed alive; the bridge beat below covers the restart gap
+        # (a dead hbfeed for >90s would otherwise reset the box).
+        if [ "$HB_OWN" = 1 ]; then
+            if ! hbfeed_alive || ! hbfeed_fresh; then
+                _p=$(hbfeed_pid)
+                [ -n "$_p" ] && kill -9 "$_p" 2>/dev/null
+                hd "hbfeed stale or gone -- restarting (bridge beat)"
+                hbfeed_start
+                echo hb > /proc/healthdog 2>/dev/null
+            fi
+            sleep 10
+            continue
+        fi
         lo=0; ext=0
         ping -c1 -W2 127.0.0.1 >/dev/null 2>&1 && lo=1
         ping -c1 -W3 223.5.5.5 >/dev/null 2>&1 && ext=1

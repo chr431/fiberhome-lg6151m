@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
-"""deploy.py v2.45 -- single source of truth for PC<->CPE deployment + drift guard.
+"""deploy.py v2.46 -- single source of truth for PC<->CPE deployment + drift guard.
 
+v2.46 (2026-11-08 U-AL 心跳去 shell 化): MANIFEST +gw/bin/hbfeed(/data/gw/hbfeed)
+  —— 内核 healthdog 心跳改由该静态二进制写, 旧的 healthdog.sh 里 shell 心跳只在
+  hbfeed 缺席时回退。部署顺序: hbfeed 二进制 → healthdog.sh(v1.7)。
 v2.45 (2026-11-03 收束轮): EXTRA_KEEP +slotguard.arm +nerepair.xrep —— 双钥匙布防的
   运行期标记(设备侧创建, 非部署件)。rc.extend v3.9 注释引用 slotguard.arm, 未收录时
   doctor 报 dispatcher UNKNOWN => DRIFT(1) 误报; 本行修复。PC 侧工具, 无设备部署。
@@ -141,7 +144,8 @@ MANIFEST = [
     ("gw/bin/multiwan_ctl", "/data/gw/multiwan_ctl"),     # vendor multiwan ioctl control (zig, links libfhdrv_net_api)
     ("gw/bin/fhstub.so", "/data/gw/fhstub.so"),        # FH symbol stubs: load libfhdrv_net_api standalone
     ("gw/udhcpc_wan.script", "/data/gw/udhcpc_wan.script"), # WAN udhcpc event hook (iface-agnostic)
-    ("gw/healthdog.sh", "/data/gw/healthdog.sh"),    # userspace heartbeat
+    ("gw/healthdog.sh", "/data/gw/healthdog.sh"),    # userspace heartbeat (v1.7: arming/supervision only)
+    ("gw/bin/hbfeed", "/data/gw/hbfeed"),            # kernel healthdog heartbeat feeder (v1.0: crash-immune by construction; must deploy BEFORE healthdog.sh v1.7)
     # v2.23 (P0-2): preinit runs /data/rescue/babysit.sh — the old target
     # /data/gw/babysit_v2.sh was never executed, so babysitter fixes could not
     # reach the device through deploy.py at all.

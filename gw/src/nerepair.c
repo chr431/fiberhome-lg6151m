@@ -110,7 +110,7 @@
 #endif
 #define NT_PRSTATUS 1
 #define LOGPATH "/data/gw/logs/nerepair.log"
-#define NEREPAIR_VER "2.2"
+#define NEREPAIR_VER "2.4"
 
 struct regs64 { unsigned long regs[31]; unsigned long sp, pc, pstate; };
 static pid_t self_pid;
@@ -1011,18 +1011,125 @@ static void attach_pid(pid_t pid)
     g_attached++;
     logev("ATTACH", pid, "total=%lu", g_attached);
 }
+/* ---- v2.4: bounded, resumable /proc walk ------------------------------
+ * v2.3 walked all of /proc in one go with no time bound.  attach_pid() waits
+ * up to 3 s for a tracee that may be in D state, so a single unlucky tick
+ * could hold the supervisor for tens of seconds while every tracee it already
+ * owns sat in a ptrace stop -- field 2026-11-08 00:10:45: a nerepair restart
+ * logged START+MODE and then never reached SCAN, and the box lost its
+ * userspace heartbeat (C-398).  v2.4 bounds the work:
+ *   - the pid list is walked in pid order from a resumable cursor, so a tick
+ *     that runs out of budget continues where it stopped instead of starving;
+ *   - at most SCAN_MAX_ATTACH new attaches and SCAN_BUDGET_MS of wall clock
+ *     per tick, so one hard tracee costs one attempt, not the tick;
+ *   - /data/gw/nerepair.skip (one comm per line, '#' comments) is never
+ *     attached: the heartbeat feeder is excluded by construction, because
+ *     ptrace-stopping it is precisely the 90 s reset path.
+ */
+#define SCAN_MAX_PIDS   512
+#define SCAN_BUDGET_MS  150L
+#define SCAN_MAX_ATTACH 4
+#define SKIP_MAX        16
+
+static char g_skip[SKIP_MAX][32];
+static int g_skip_n;
+static pid_t g_scan_cursor;
+static unsigned long g_scan_ms, g_scan_seen, g_scan_try;
+
+static long ms_mono(void)
+{
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
+    return (long)ts.tv_sec * 1000L + (long)(ts.tv_nsec / 1000000L);
+}
+
+static void skip_add(const char *tok)
+{
+    int k = 0;
+    if (!tok || !*tok || g_skip_n >= SKIP_MAX) return;
+    while (tok[k] && k < 31) { g_skip[g_skip_n][k] = tok[k]; k++; }
+    g_skip[g_skip_n][k] = 0;
+    g_skip_n++;
+}
+
+static void skip_load(void)
+{
+    char b[512]; int fd, n, i, j;
+    g_skip_n = 0;
+    skip_add("hbfeed");     /* C-398: never ptrace the heartbeat feeder */
+    fd = open("/data/gw/nerepair.skip", O_RDONLY);
+    if (fd < 0) return;
+    n = (int)read(fd, b, sizeof b - 1);
+    close(fd);
+    if (n <= 0) return;
+    b[n] = 0;
+    for (i = 0; i < n && g_skip_n < SKIP_MAX; i = j + 1) {
+        j = i;
+        while (j < n && b[j] != 10) j++;
+        if (j > i && b[i] != '#') { b[j] = 0; skip_add(b + i); }
+    }
+}
+
+static int skip_pid(pid_t p)
+{
+    char path[40], comm[32]; int fd, n, i;
+    snprintf(path, sizeof path, "/proc/%d/comm", p);
+    fd = open(path, O_RDONLY);
+    if (fd < 0) return 0;
+    n = (int)read(fd, comm, sizeof comm - 1);
+    close(fd);
+    if (n <= 0) return 0;
+    comm[n] = 0;
+    for (i = 0; i < n; i++) if (comm[i] == 10) { comm[i] = 0; break; }
+    for (i = 0; i < g_skip_n; i++) {
+        int k = 0;
+        while (comm[k] && g_skip[i][k] && comm[k] == g_skip[i][k]) k++;
+        if (!comm[k] && !g_skip[i][k]) return 1;
+    }
+    return 0;
+}
+
 static void scan_proc(void)
 {
-    DIR *d = opendir("/proc"); struct dirent *de; pid_t p;
+    static pid_t pids[SCAN_MAX_PIDS];
+    int n = 0, i, j, start = 0, attempts = 0;
+    long t0 = ms_mono();
+    /* startup ramp: the first ticks are allowed to attach more per pass so full
+     * coverage is reached in ~1-2 min instead of ~15 (attach cost is ~1 ms per
+     * pid in the normal case; the budget still bounds the pathological one). */
+    int cap = (g_attached < 40) ? 16 : SCAN_MAX_ATTACH;
+    long budget = (g_attached < 40) ? 250L : SCAN_BUDGET_MS;
+    DIR *d = opendir("/proc");
+    struct dirent *de;
     if (!d) return;
-    while ((de = readdir(d))) {
+    while ((de = readdir(d)) != NULL && n < SCAN_MAX_PIDS) {
         if (de->d_name[0] < '0' || de->d_name[0] > '9') continue;
-        p = atoi(de->d_name);
-        /* v1.8: was "p > 1", so a failed first attach to PID 1 was never retried
-         * (attach_pid has a 3s deadline and can give up).  traced() still gates it. */
-        if (p != self_pid && !traced(p)) attach_pid(p);
+        pids[n++] = (pid_t)atoi(de->d_name);
     }
     closedir(d);
+    if (n <= 0) { g_scan_ms = 0; g_scan_seen = 0; return; }
+    for (i = 1; i < n; i++) {          /* insertion sort: the cursor is a pid */
+        pid_t v = pids[i];
+        j = i - 1;
+        while (j >= 0 && pids[j] > v) { pids[j + 1] = pids[j]; j--; }
+        pids[j + 1] = v;
+    }
+    g_scan_seen = (unsigned long)n;
+    for (i = 0; i < n; i++) if (pids[i] > g_scan_cursor) { start = i; break; }
+    if (i >= n) start = 0;             /* cursor past the end: next lap */
+    for (i = 0; i < n; i++) {
+        pid_t p = pids[(start + i) % n];
+        if (ms_mono() - t0 > budget) break;
+        if (attempts >= cap) break;
+        g_scan_cursor = p;
+        /* v1.8: was "p > 1", so a failed first attach to PID 1 was never retried
+         * (attach_pid has a 3s deadline and can give up).  traced() still gates it. */
+        if (p == self_pid) continue;
+        if (skip_pid(p)) continue;
+        if (!traced(p)) { attach_pid(p); attempts++; g_scan_try++; }
+    }
+    if (i >= n) g_scan_cursor = 0;     /* full lap completed */
+    g_scan_ms = (unsigned long)(ms_mono() - t0);
 }
 static void write_hb(void)
 {
@@ -1081,6 +1188,7 @@ int main(void)
         }
     }
     alarm(60);
+    skip_load();
     if (!traced(1)) attach_pid(1);
     scan_proc();
     logev("SCAN", 0, "attached_total=%lu", g_attached);
@@ -1105,8 +1213,24 @@ int main(void)
             /* v1.9: PID 1 coverage must not depend on the first attach winning --
              * attach_pid gives up after 3s on a busy boot.  Retry every 60s. */
             if (!traced(1)) { attach_pid(1); logev("PID1RETRY", 1, "attached=%lu", g_attached); }
-            /* v1.9: full /proc rescan every 10 minutes (traced() gates the cost). */
-            if (++g_ticks % 10 == 0) scan_proc();
+            /* U-AK (2026-11-07): full /proc rescan EVERY tick (60 s), was 10 min.
+             * Measured defect (C-284): after a daemon restart (hostapd/dnsmasq) the
+             * new pids were never re-attached -- attached count sat frozen at 42/240.
+             * traced() gates the cost, so a 60 s walk of /proc is cheap. */
+            {
+                /* v2.4: bounded (SCAN_BUDGET_MS / SCAN_MAX_ATTACH) and resumable.
+                 * A tick that spends its budget continues from g_scan_cursor on
+                 * the next one, so coverage is still complete but no single
+                 * tick can freeze the supervisor. */
+                unsigned long before = g_attached;
+                g_ticks++;
+                scan_proc();
+                if (g_attached != before || g_scan_ms > 50)
+                    logev("RESCAN", 0, "new=%lu total=%lu ms=%lu seen=%lu try=%lu",
+                          g_attached - before, g_attached, g_scan_ms, g_scan_seen, g_scan_try);
+                if (g_scan_ms > 10000)
+                    logev("SLOW", 0, "rescan exceeded 10s (ms=%lu) -- capped", g_scan_ms);
+            }
         }
         g_main_sp = (unsigned long)g_spmark;      /* v2.1: live main-thread frame */
         if (g_usr1) {

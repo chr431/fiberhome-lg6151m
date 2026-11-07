@@ -9,3 +9,6 @@ install/MANIFEST.md5
 lk_flash.log
 lk_flash_serial.raw
 _drill_backup/labkernel/*.img
+
+# round-close evidence archive (local only, never published)
+_local/

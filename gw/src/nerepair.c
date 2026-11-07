@@ -1193,7 +1193,8 @@ int main(void)
     skip_load();
     if (!traced(1)) attach_pid(1);
     scan_proc();
-    logev("SCAN", 0, "attached_total=%lu", g_attached);
+    logev("SCAN", 0, "attached_total=%lu ms=%lu seen=%lu try=%lu skip=%lu traced=%lu",
+          g_attached, g_scan_ms, g_scan_seen, g_scan_try, g_scan_skip, g_scan_istraced);
     for (;;) {
         /* v1.7: 心跳改在循环顶消费 g_alarm —— 原实现只在 waitpid 返回 EINTR
          * 的分支里检查该标志; tracee 事件风暴(fork/exec/信号停止连发)期间
@@ -1224,10 +1225,10 @@ int main(void)
                  * A tick that spends its budget continues from g_scan_cursor on
                  * the next one, so coverage is still complete but no single
                  * tick can freeze the supervisor. */
-                unsigned long before = g_attached;
+                unsigned long before = g_attached, try0 = g_scan_try;
                 g_ticks++;
                 scan_proc();
-                if (g_attached != before || g_scan_ms > 50 || g_scan_try == 0)
+                if (g_attached != before || g_scan_ms > 50 || g_scan_try == try0)
                     logev("RESCAN", 0, "new=%lu total=%lu ms=%lu seen=%lu try=%lu skip=%lu traced=%lu cur=%d",
                           g_attached - before, g_attached, g_scan_ms, g_scan_seen,
                           g_scan_try, g_scan_skip, g_scan_istraced, (int)g_scan_cursor);

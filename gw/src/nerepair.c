@@ -1035,6 +1035,7 @@ static char g_skip[SKIP_MAX][32];
 static int g_skip_n;
 static pid_t g_scan_cursor;
 static unsigned long g_scan_ms, g_scan_seen, g_scan_try;
+static unsigned long g_scan_skip, g_scan_istraced;   /* v2.4 diagnostics */
 
 static long ms_mono(void)
 {
@@ -1125,8 +1126,9 @@ static void scan_proc(void)
         /* v1.8: was "p > 1", so a failed first attach to PID 1 was never retried
          * (attach_pid has a 3s deadline and can give up).  traced() still gates it. */
         if (p == self_pid) continue;
-        if (skip_pid(p)) continue;
+        if (skip_pid(p)) { g_scan_skip++; continue; }
         if (!traced(p)) { attach_pid(p); attempts++; g_scan_try++; }
+        else g_scan_istraced++;
     }
     if (i >= n) g_scan_cursor = 0;     /* full lap completed */
     g_scan_ms = (unsigned long)(ms_mono() - t0);
@@ -1225,9 +1227,10 @@ int main(void)
                 unsigned long before = g_attached;
                 g_ticks++;
                 scan_proc();
-                if (g_attached != before || g_scan_ms > 50)
-                    logev("RESCAN", 0, "new=%lu total=%lu ms=%lu seen=%lu try=%lu",
-                          g_attached - before, g_attached, g_scan_ms, g_scan_seen, g_scan_try);
+                if (g_attached != before || g_scan_ms > 50 || g_scan_try == 0)
+                    logev("RESCAN", 0, "new=%lu total=%lu ms=%lu seen=%lu try=%lu skip=%lu traced=%lu cur=%d",
+                          g_attached - before, g_attached, g_scan_ms, g_scan_seen,
+                          g_scan_try, g_scan_skip, g_scan_istraced, (int)g_scan_cursor);
                 if (g_scan_ms > 10000)
                     logev("SLOW", 0, "rescan exceeded 10s (ms=%lu) -- capped", g_scan_ms);
             }

@@ -1,5 +1,19 @@
 # 00 · 当前状态（2026-11-03 收束版）
 
+> **2026-11-08 U-AL（心跳去 shell 化 / 重扫有界化 / 判决实验第一轮）**：
+> ① **整机复位的新机制**（C-398）：内核心跳此前由 `healthdog.sh`（busybox ash 循环）写，
+> shell 死一次或被 ptrace 冻一次 = 90 s 后 `healthdog: heartbeat stale` 整机复位
+> （00:10:45 实弹，与 C-388 同签名）；因果只到相关。
+> ② **hbfeed v1.0 上线**（C-399）：心跳移入静态二进制，判据不变（回环 UDP 往返 + watchdog.beat
+> 新鲜）；帧内 q 候选 **13→1**（仅 musl 启动帧）——`-mgeneral-regs-only` 在 zig aarch64 **被静默忽略**，
+> 真正生效的是 `-mno-implicit-float` + 去掉变参 libc（open/execl/poll 各带 4×stp-q 序言）。
+> 实测 `owner=hbfeed`、`firings=0`、load 8.7 下心跳 age 6 s、`TracerPid=0`。
+> ③ **nerepair v2.4a**（C-400）：重扫改为可续游标+预算+配额，`nerepair.skip` 精确跳过 hbfeed；
+> 期间自证伪一个缺陷（失败 attach 计入配额被内核线程吃光，覆盖卡在 1），修后 1→20→39。
+> ④ **判决实验第一轮 = 无信息窗口**（C-401）：双臂 600 s/各 1.56M 次，cand 0 / zero 0，
+> 阳性对照沉默 ⇒ **不能当作「零候选有效」的证据**；下一轮须先做探测器自检并把 cand 臂候选抬到 8–32。
+
+
 > 本页只写“现在该信什么、下一步做什么”。每条结论的 ID 指向 [01_CLAIMS.tsv](01_CLAIMS.tsv)。
 > **2026-11-04 夜五轮（U-A1..U-E1）后下一阶段入口 = [12_WRITER_ID_SUITE_DESIGN.md](12_WRITER_ID_SUITE_DESIGN.md)**
 > （写入者点名收口仪器组：终局 A 点名 / 终局 B 证明不可达；最新事实见 docs/review/U-E1_RESULT_*.md）。

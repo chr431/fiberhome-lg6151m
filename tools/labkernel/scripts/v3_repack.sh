@@ -24,7 +24,8 @@ LK="$HOME/lab-kernel"
 TREE="$LK/linux-6.18.44"
 INITRD="$LK/initramfs"
 WIN=/mnt/d/Repo/lg6151m-project/_local/work/lab-kernel
-SCRIPTS_WIN="$WIN/scripts"
+# Use the versioned scripts next to this file, not the stale _local/work copy.
+SCRIPTS_WIN="$(cd "$(dirname "$0")" && pwd)"
 CFG_V2="$WIN/artifacts/config-lab2-6.18.44"
 QEMU=$(command -v qemu-aarch64-static)
 STRIP=aarch64-linux-gnu-strip
@@ -151,10 +152,10 @@ make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" Image dtbs \
 ls -la arch/arm64/boot/Image arch/arm64/boot/dts/mediatek/mt6990-fiberhome-lg6151m.dtb
 
 echo "== 6. assemble + sign (boot-lab31-*) =="
-bash "$LK/scripts/v3_assemble_boot.sh"
+bash "$SCRIPTS_WIN/v3_assemble_boot.sh"
 
 echo "== 7. V3.1 self-check battery =="
-python3 "$LK/scripts/v3_selfcheck.py"
+python3 "$SCRIPTS_WIN/v3_selfcheck.py"
 
 echo "== 8. export v3.1 artifacts to the Windows side =="
 cp -f "$LK/out/boot-lab31-unsigned.img" "$LK/out/boot-lab31-signed.img" "$WIN/artifacts/"

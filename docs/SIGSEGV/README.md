@@ -2,6 +2,8 @@
 
 > 本目录是 **2026-10-30 之后的唯一当前事实源**。
 > 旧的 `docs/SIGSEGV_*.md` 保留为历史记录，**不再代表当前结论**；阅读前先看 [ARCHIVE_MAP.md](ARCHIVE_MAP.md)。
+>
+> **2026-12-04 定案**：家族 B 的写入者是本仓自有内核模块 `gw/bin/v3_fix.ko`，由装卸四相证明（C-435，E4）。先读 [00_STATE.md](00_STATE.md) 页首与 [U-BF](../review/U-BF_SIGSEGV_ROOT_CAUSE_2026-12-04.md)；加头的文档见 [ARCHIVE_MAP.md](ARCHIVE_MAP.md) 末节。
 
 ## 1. 阅读顺序
 

@@ -21,3 +21,15 @@
 > **历史文档（2026-10-30 归档）**：当前状态见 [docs/SIGSEGV/00_STATE.md](SIGSEGV/00_STATE.md)；结论台账见 [01_CLAIMS.tsv](SIGSEGV/01_CLAIMS.tsv)。本文保留原样，勿据此判断当前结论。
 
 对 `CRASH_ATTRIBUTION`/`PATTERN_OFFLINE` 加“**已撤回**”说明。
+
+## 2026-12-04 定案后加头的文档
+
+写者定案为本仓自有内核模块 `gw/bin/v3_fix.ko`（C-435）之后，对以下文档在标题下加“历史/已撤回（2026-12-04 定案）”头，正文原样未动：
+
+- `docs/SIGSEGV/` 下的 `04_FAMILIES`、`11_TRANSPORT_SCORECARD`、`12_WRITER_ID_SUITE_DESIGN`、`13_BLOCK_PATHS`、`14_ROOT_CURE_SURVEY`、
+  `16_WRITER_PROFILE`、`17_STEALTH_METHOD`、`18_WRITER_SIDE_LEVERS`、`19_STRATEGY_ANALYSIS`、`FIX`；
+- [U-C1_LOCAL_AUDIT_2026-11-04.md](../review/U-C1_LOCAL_AUDIT_2026-11-04.md)（§C-6 的排除结论撤回，C-441）、
+  [V5_FEASIBILITY.md](../review/V5_FEASIBILITY.md)（“能否停止生产者”一节已更正）；
+- `VERDICT.md` 的 §0–§38 与 `00_STATE.md` 的 2026-11-03 收束版叙事同样只作历史。
+
+当前结论 = `00_STATE.md` 页首 + `01_CLAIMS.tsv` + [VERDICT §39](VERDICT.md)；全文 [U-BF](../review/U-BF_SIGSEGV_ROOT_CAUSE_2026-12-04.md)。

@@ -3,6 +3,8 @@
 > 轮次：2026-11-03 晚｜Lead: lead｜四份子报告：NEREPAIR_EFFICACY / NEREPAIR_PERF / V5_FEASIBILITY / SKEPTIC_REVIEW
 > 方法：仓库静态审查 + 设备**只读**实测（零写操作、零部署、未动 24 h 观察窗状态）；设备时间锚点 btime=1793699132（2026-11-03 17:45:32 +0800）= 观察窗起点。
 > 证据分级：E0 无证据 / E1 弱 / E2 强推断 / E3 直接观测 / E4 因果闭环。
+>
+> **2026-12-04 更正**：§一 (c) 行（“能否停止 SIGSEGV 生产者：不能保证”）已由 U-BF 定案推翻——生产者是本仓自有内核模块 `v3_fix.ko`，`rmmod` 即止（C-435 / C-442）；V5 不带它（C-440）。见 [U-BF_SIGSEGV_ROOT_CAUSE_2026-12-04.md](U-BF_SIGSEGV_ROOT_CAUSE_2026-12-04.md)。
 
 ## 一、结论速览
 
@@ -150,4 +152,5 @@ N0（lab 基线）→ N1（+mt7996e/AP，0 客户端）→ N2（+客户端持续
 | U-E1 | U-E1_PREREG_PULSE_FXHOOK_2026-11-04.md / U-E1_RESULT_PULSE_FXHOOK_2026-11-04.md / U-E1_SKEPTIC_2026-11-04.md | 脉冲+fxhook 预注册 / 结果 / 评审 |
 | U-F1 | U-F1_PREREG_GUP14_2026-11-04.md / U-F1_RESULT_SUITE_2026-11-05.md | GUP14 预注册 / 套件结果 |
 | U-G1..U-G8 | U-G*_RESULT/PREREG_2026-11-0*.md | EMI MPU/ISU/EL3/BL31/DFX 决胜链（判决见 docs/SIGSEGV/VERDICT.md §12–§17） |
+| U-BF | U-BF_SIGSEGV_ROOT_CAUSE_2026-12-04.md | 32B 记录家族定案：写入者 = 本仓自有内核模块 `v3_fix.ko`（装卸四相，E4）；纯原厂与 V5 均无 |
 | 武器手册 | WRITER_HUNT_TOOLBOX.md / WRITER_HUNT_GAP_AUDIT.md / WRITER_HUNT_PHASE1_REVIEW.md / WRITER_HUNT_HANDOFF.md | 手段清单 Top-3 / 未检验项审计 / 阶段一判读 / 交接 |

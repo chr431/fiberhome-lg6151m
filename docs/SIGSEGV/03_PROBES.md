@@ -26,6 +26,9 @@
 | P-17 | `dd_burst`（`dump_dma` 解析） | DD=1 写回形态 | 3 次突发 | **无** | **E0（无正对照）** | 24 快照 dd_set=0；H4（HW 写回）从未被直接观测（C-169） |
 | P-18 | `pascan`（`/dev/mem` 按值搜） | 按值搜物理内存 | 全 RAM | **部分**：随机值 6 处 / 0xdeadbeef 32 处 = 噪声底 | **E1** | 缺「已知在内存里的值」正对照；「内核映像 0 命中」不可引用（C-169） |
 | P-19 | `kmsglog`（/dev/kmsg 持久镜像） | 内核环全量落盘（含 pr_info fault 行） | /dev/kmsg 全记录 | **有**：aee 处理链 pr_info 行落盘（2026-11-01）；`--selftest` 游标回卷原语 PASS | **OK (device)** | 只收启动后新记录（SEEK_END 起）；环溢出丢行（SEQ 缺口在日志内自证）；8MBx2 有界；**注意**：`unhandled fault` 行在 nerepair 在役时结构性缺席（arm64 `unhandled_signal()` 要求 `!tsk->ptrace`，实测全部 pid TracerPid=nerepair）——FAR 权威来源是 P-12 的 far/pc 列，不是 kmsg |
+| P-20 | `fpleak3`（V5 工作区构建，md5 `fcc66d25…`） | 置 `v0..v31`、发一个 UDP 包、读回：内核是否改写用户态向量寄存器 | 每次发送 | **有**：装有 `v3_fix.ko` 的原厂内核 100% 改写（C-436） | **OK (device)** | 静态 musl；只看发送者自己的进程上下文 |
+| P-21 | `vmemcpy`（md5 `f394870e…`） | `ldp q0,q1` → 纯整数自旋 → `stp q0,q1` 之间寄存器是否被中断上下文改写 | 四核各一 | **有**：同上，cpu1 90,691 / 892,762（C-438）；自测 `VMEMCPY_POISON=1` | **OK (device)** | 每核只打印前 40 条，计数在末行；受测窗口内只有整数指令 |
+| P-22 | `pagescan`（md5 `fde3b7e0…`） | 自有页逐块看护（陈旧 DMA / 页复用假设） | 自有页 | **无**（只作阴性） | **E1（无正对照）** | 两种固件上都 0 命中；不得单独当排除证据 |
 
 > **2026-11-01 skeptic 标注（audit §10 / C-169）**：P-05（cth）的阴性 = **E1**（只覆盖已 hook 路径 + `g_hit` 可能饱和）；P-06（uw）= **E0**（无正对照、300 站点从未成功）；P-08（vro 0/12）= **E0**（03_PROBES 自述其为「目标=va_list 的必然结果」）；P-14（probe_selftest）= 未上机 → 其覆盖的 PF/c2u/cfu/uw 阴性全部 **E0/E1**。
 

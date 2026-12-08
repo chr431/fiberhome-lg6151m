@@ -1,5 +1,10 @@
 # FiberHome LG6151M 5G CPE — 自定义固件与研究
 
+> [!IMPORTANT]
+> **本仓库（V4）已于 2026-12-03 退役并转入归档（只读）**，不再接受新开发或维护。
+> 后续基于源码重建的新一代固件（Linux `6.18.44` + 全自研用户态 + 对称 A/B OTA）已迁移至公开 V5 仓库：[chr431/fiberhome-lg6151m-v5](https://github.com/chr431/fiberhome-lg6151m-v5)。
+> 本仓库仅作为 V4 架构与原厂 RP0103 逆向历史参考留存（不提供 V4 ↔ V5 升级/迁移路径）。
+
 > 对自有 FiberHome LG6151M 5G CPE（MediaTek T830/MT6990, mt7992 WiFi7, kernel 5.15.134）
 > 的完整逆向 + 自定义固件工程。当前形态：**v4 = 原厂 RP0103 底座 + 自有飞行层**，
 > A/B 双槽（A=v4 自定义 / B=原厂完好），两个字节可切回。
